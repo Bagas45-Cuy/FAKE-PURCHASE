@@ -1,0 +1,806 @@
+local coreGui = cloneref(game:GetService("CoreGui"))
+local guiService = cloneref(game:GetService("GuiService"))
+local userInputService = cloneref(game:GetService("UserInputService"))
+local runService = cloneref(game:GetService("RunService"))
+local tweenService = cloneref(game:GetService("TweenService"))
+local HttpService = game:GetService("HttpService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+
+getgenv().UGCs = {}
+
+local isScanning = false
+local isLoopRunning = false
+local fireSpeed = 0.01
+local skipFreeItems = false
+
+local selectedCategories = {
+    Accessories = false,
+    ClassicClothing = false,
+    LayeredClothing = false,
+    Gears = false,
+    BundlesPackages = false
+}
+
+if coreGui:FindFirstChild("AceSniperUI") then
+    coreGui.AceSniperUI:Destroy()
+end
+
+-- Warna Utama & Tema Biru
+local COL_BG = Color3.fromRGB(15, 25, 45) -- Background Biru Gelap
+local COL_ROW = Color3.fromRGB(25, 40, 70) -- Container/Row Biru
+local MIN_NORMAL = Color3.fromRGB(30, 50, 85)
+local MIN_HOVER = Color3.fromRGB(20, 35, 60)
+local CLOSE_NORMAL = Color3.fromRGB(160, 40, 50)
+local CLOSE_HOVER = Color3.fromRGB(200, 50, 60)
+local BTN_NORMAL = Color3.fromRGB(30, 60, 110)
+local BTN_HOVER = Color3.fromRGB(45, 85, 155)
+local TOG_ON = Color3.fromRGB(0, 150, 225)
+local TOG_OFF = Color3.fromRGB(20, 35, 60)
+
+local STROKE_CS = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 50, 85)),
+    ColorSequenceKeypoint.new(0.25, Color3.fromRGB(80, 160, 245)),
+    ColorSequenceKeypoint.new(0.4, Color3.fromRGB(200, 230, 255)),
+    ColorSequenceKeypoint.new(0.6, Color3.fromRGB(200, 230, 255)),
+    ColorSequenceKeypoint.new(0.75, Color3.fromRGB(80, 160, 245)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 50, 85)),
+})
+
+local allGrads = {}
+
+local function animStroke(parent, thick)
+    local s = Instance.new("UIStroke")
+    s.Thickness = thick or 1
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Color = Color3.new(1, 1, 1)
+    s.Parent = parent
+    
+    local g = Instance.new("UIGradient")
+    g.Color = STROKE_CS
+    g.Rotation = 45
+    g.Parent = s
+    
+    table.insert(allGrads, g)
+    return s
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AceSniperUI"
+gui.ResetOnSpawn = false
+gui.Parent = coreGui
+
+local FULL_H = 410
+local MINI_H = 42
+
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 290, 0, FULL_H)
+main.Position = UDim2.new(0.5, -145, 0.4, -FULL_H // 2)
+main.BackgroundColor3 = COL_BG
+main.BackgroundTransparency = 0.15
+main.BorderSizePixel = 0
+main.ClipsDescendants = true
+main.Active = true
+main.Parent = gui
+
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
+animStroke(main, 1.5)
+
+-- Judul UI
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -65, 0, 16)
+title.Position = UDim2.new(0, 12, 0, 12)
+title.BackgroundTransparency = 1
+title.Text = "Fake Purchase Fast/BagasHUB"
+title.Font = Enum.Font.GothamBlack
+title.TextSize = 11.5
+title.TextColor3 = Color3.new(1, 1, 1)
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = main
+
+local tGrad = Instance.new("UIGradient")
+tGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(180, 220, 255)),
+    ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(180, 220, 255)),
+})
+tGrad.Parent = title
+
+local helperLabel1 = Instance.new("TextLabel")
+helperLabel1.Size = UDim2.new(0, 120, 0, 14)
+helperLabel1.Position = UDim2.new(0, 12, 0, 40)
+helperLabel1.BackgroundTransparency = 1
+helperLabel1.Text = "CATEGORIES:"
+helperLabel1.Font = Enum.Font.GothamBlack
+helperLabel1.TextSize = 9.5
+helperLabel1.TextColor3 = Color3.fromRGB(150, 180, 220)
+helperLabel1.TextXAlignment = Enum.TextXAlignment.Left
+helperLabel1.Parent = main
+
+-- Label & Kolom Input Kecepatan
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Size = UDim2.new(0, 50, 0, 14)
+speedLabel.Position = UDim2.new(1, -115, 0, 40)
+speedLabel.BackgroundTransparency = 1
+speedLabel.Text = "SPEED:"
+speedLabel.Font = Enum.Font.GothamBlack
+speedLabel.TextSize = 9.5
+speedLabel.TextColor3 = Color3.fromRGB(150, 180, 220)
+speedLabel.TextXAlignment = Enum.TextXAlignment.Right
+speedLabel.Parent = main
+
+local speedBox = Instance.new("TextBox")
+speedBox.Size = UDim2.new(0, 50, 0, 16)
+speedBox.Position = UDim2.new(1, -62, 0, 39)
+speedBox.BackgroundColor3 = Color3.fromRGB(20, 35, 60)
+speedBox.Text = "0.01"
+speedBox.Font = Enum.Font.GothamBlack
+speedBox.TextSize = 10
+speedBox.TextColor3 = Color3.fromRGB(0, 255, 200)
+speedBox.TextXAlignment = Enum.TextXAlignment.Center
+speedBox.ClearTextOnFocus = false
+speedBox.Parent = main
+Instance.new("UICorner", speedBox).CornerRadius = UDim.new(0, 4)
+animStroke(speedBox, 1)
+
+speedBox.FocusLost:Connect(function()
+    local num = tonumber(speedBox.Text)
+    if num and num >= 0 then
+        fireSpeed = num
+        speedBox.Text = tostring(fireSpeed)
+    else
+        speedBox.Text = tostring(fireSpeed)
+    end
+end)
+
+local configFrame = Instance.new("Frame")
+configFrame.Size = UDim2.new(1, -20, 0, 88)
+configFrame.Position = UDim2.new(0, 10, 0, 56)
+configFrame.BackgroundColor3 = COL_ROW
+configFrame.BackgroundTransparency = 0.6
+configFrame.BorderSizePixel = 0
+configFrame.Parent = main
+Instance.new("UICorner", configFrame).CornerRadius = UDim.new(0, 6)
+animStroke(configFrame, 1)
+
+local configListLayout = Instance.new("UIListLayout")
+configListLayout.Padding = UDim.new(0, 5)
+configListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+configListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+configListLayout.Parent = configFrame
+
+local configPadding = Instance.new("UIPadding")
+configPadding.PaddingTop = UDim.new(0, 5)
+configPadding.Parent = configFrame
+
+local row1 = Instance.new("Frame")
+row1.Size = UDim2.new(1, 0, 0, 22)
+row1.BackgroundTransparency = 1
+row1.Parent = configFrame
+
+local row1Layout = Instance.new("UIListLayout")
+row1Layout.FillDirection = Enum.FillDirection.Horizontal
+row1Layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+row1Layout.SortOrder = Enum.SortOrder.LayoutOrder
+row1Layout.Padding = UDim.new(0, 5)
+row1Layout.Parent = row1
+
+local row2 = Instance.new("Frame")
+row2.Size = UDim2.new(1, 0, 0, 22)
+row2.BackgroundTransparency = 1
+row2.Parent = configFrame
+
+local row2Layout = Instance.new("UIListLayout")
+row2Layout.FillDirection = Enum.FillDirection.Horizontal
+row2Layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+row2Layout.SortOrder = Enum.SortOrder.LayoutOrder
+row2Layout.Padding = UDim.new(0, 5)
+row2Layout.Parent = row2
+
+local row3 = Instance.new("Frame")
+row3.Size = UDim2.new(1, 0, 0, 22)
+row3.BackgroundTransparency = 1
+row3.Parent = configFrame
+
+local row3Layout = Instance.new("UIListLayout")
+row3Layout.FillDirection = Enum.FillDirection.Horizontal
+row3Layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+row3Layout.SortOrder = Enum.SortOrder.LayoutOrder
+row3Layout.Padding = UDim.new(0, 5)
+row3Layout.Parent = row3
+
+local function createToggle(label, targetKey, parentRow)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 83, 0, 22)
+    btn.BackgroundColor3 = selectedCategories[targetKey] and TOG_ON or TOG_OFF
+    btn.Text = label
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 8
+    btn.TextColor3 = selectedCategories[targetKey] and Color3.new(1, 1, 1) or Color3.fromRGB(160, 180, 210)
+    btn.BorderSizePixel = 0
+    btn.Parent = parentRow
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
+    animStroke(btn, 1)
+
+    btn.MouseButton1Click:Connect(function()
+        selectedCategories[targetKey] = not selectedCategories[targetKey]
+        tweenService:Create(btn, TweenInfo.new(0.12), {
+            BackgroundColor3 = selectedCategories[targetKey] and TOG_ON or TOG_OFF,
+            TextColor3 = selectedCategories[targetKey] and Color3.new(1, 1, 1) or Color3.fromRGB(160, 180, 210)
+        }):Play()
+    end)
+end
+
+createToggle("ACCESSORIES", "Accessories", row1)
+createToggle("CLASSIC CLOTHES", "ClassicClothing", row1)
+createToggle("3D / LAYERED", "LayeredClothing", row1)
+createToggle("GEARS", "Gears", row2)
+createToggle("BUNDLES", "BundlesPackages", row2)
+
+local skipBtnToggle = Instance.new("TextButton")
+skipBtnToggle.Size = UDim2.new(0, 259, 0, 22)
+skipBtnToggle.BackgroundColor3 = TOG_OFF
+skipBtnToggle.Text = "SKIP FREE ITEMS"
+skipBtnToggle.Font = Enum.Font.GothamBold
+skipBtnToggle.TextSize = 8.5
+skipBtnToggle.TextColor3 = Color3.fromRGB(160, 180, 210)
+skipBtnToggle.BorderSizePixel = 0
+skipBtnToggle.Parent = row3
+Instance.new("UICorner", skipBtnToggle).CornerRadius = UDim.new(0, 4)
+animStroke(skipBtnToggle, 1)
+
+skipBtnToggle.MouseButton1Click:Connect(function()
+    skipFreeItems = not skipFreeItems
+    tweenService:Create(skipBtnToggle, TweenInfo.new(0.12), {
+        BackgroundColor3 = skipFreeItems and TOG_ON or TOG_OFF,
+        TextColor3 = skipFreeItems and Color3.new(1, 1, 1) or Color3.fromRGB(160, 180, 210)
+    }):Play()
+end)
+
+-- SEKSI SINGLE ITEM PURCHASE
+local singleItemFrame = Instance.new("Frame")
+singleItemFrame.Size = UDim2.new(1, -20, 0, 28)
+singleItemFrame.Position = UDim2.new(0, 10, 0, 150)
+singleItemFrame.BackgroundColor3 = COL_ROW
+singleItemFrame.BackgroundTransparency = 0.6
+singleItemFrame.BorderSizePixel = 0
+singleItemFrame.Parent = main
+Instance.new("UICorner", singleItemFrame).CornerRadius = UDim.new(0, 6)
+animStroke(singleItemFrame, 1)
+
+local itemIdBox = Instance.new("TextBox")
+itemIdBox.Size = UDim2.new(1, -70, 0, 20)
+itemIdBox.Position = UDim2.new(0, 5, 0, 4)
+itemIdBox.BackgroundColor3 = Color3.fromRGB(20, 35, 60)
+itemIdBox.Text = ""
+itemIdBox.PlaceholderText = "Enter Item ID..."
+itemIdBox.PlaceholderColor3 = Color3.fromRGB(120, 150, 180)
+itemIdBox.Font = Enum.Font.GothamMedium
+itemIdBox.TextSize = 9.5
+itemIdBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+itemIdBox.TextXAlignment = Enum.TextXAlignment.Center
+itemIdBox.ClearTextOnFocus = false
+itemIdBox.Parent = singleItemFrame
+Instance.new("UICorner", itemIdBox).CornerRadius = UDim.new(0, 4)
+animStroke(itemIdBox, 1)
+
+local singleBuyBtn = Instance.new("TextButton")
+singleBuyBtn.Size = UDim2.new(0, 55, 0, 20)
+singleBuyBtn.Position = UDim2.new(1, -60, 0, 4)
+singleBuyBtn.BackgroundColor3 = Color3.fromRGB(0, 160, 100)
+singleBuyBtn.Text = "BUY"
+singleBuyBtn.Font = Enum.Font.GothamBlack
+singleBuyBtn.TextSize = 9.5
+singleBuyBtn.TextColor3 = Color3.new(1, 1, 1)
+singleBuyBtn.BorderSizePixel = 0
+singleBuyBtn.Parent = singleItemFrame
+Instance.new("UICorner", singleBuyBtn).CornerRadius = UDim.new(0, 4)
+animStroke(singleBuyBtn, 1)
+
+local helperLabel2 = Instance.new("TextLabel")
+helperLabel2.Size = UDim2.new(1, -20, 0, 14)
+helperLabel2.Position = UDim2.new(0, 12, 0, 184)
+helperLabel2.BackgroundTransparency = 1
+helperLabel2.Text = "CONTROLS:"
+helperLabel2.Font = Enum.Font.GothamBlack
+helperLabel2.TextSize = 9.5
+helperLabel2.TextColor3 = Color3.fromRGB(150, 180, 220)
+helperLabel2.TextXAlignment = Enum.TextXAlignment.Left
+helperLabel2.Parent = main
+
+local scanBtn = Instance.new("TextButton")
+scanBtn.Size = UDim2.new(0, 132, 0, 26)
+scanBtn.Position = UDim2.new(0, 10, 0, 200)
+scanBtn.BackgroundColor3 = BTN_NORMAL
+scanBtn.Text = "START FAKE PURCHASE"
+scanBtn.TextColor3 = Color3.fromRGB(240, 245, 255)
+scanBtn.Font = Enum.Font.GothamBlack
+scanBtn.TextSize = 9
+scanBtn.BorderSizePixel = 0
+scanBtn.AutoButtonColor = false
+scanBtn.Parent = main
+Instance.new("UICorner", scanBtn).CornerRadius = UDim.new(0, 5)
+animStroke(scanBtn, 1)
+
+local scanScale = Instance.new("UIScale")
+scanScale.Scale = 1
+scanScale.Parent = scanBtn
+
+local stopBtn = Instance.new("TextButton")
+stopBtn.Size = UDim2.new(0, 132, 0, 26)
+stopBtn.Position = UDim2.new(1, -142, 0, 200)
+stopBtn.BackgroundColor3 = BTN_NORMAL
+stopBtn.Text = "STOP AUTO PURCHASE"
+stopBtn.TextColor3 = Color3.fromRGB(240, 245, 255)
+stopBtn.Font = Enum.Font.GothamBlack
+stopBtn.TextSize = 9
+stopBtn.BorderSizePixel = 0
+stopBtn.AutoButtonColor = false
+stopBtn.Parent = main
+Instance.new("UICorner", stopBtn).CornerRadius = UDim.new(0, 5)
+animStroke(stopBtn, 1)
+
+local stopScale = Instance.new("UIScale")
+stopScale.Scale = 1
+stopScale.Parent = stopBtn
+
+scanBtn.MouseEnter:Connect(function()
+    if not isScanning then
+        tweenService:Create(scanBtn, TweenInfo.new(0.15), {BackgroundColor3 = BTN_HOVER}):Play()
+    end
+end)
+
+scanBtn.MouseLeave:Connect(function()
+    if not isScanning then
+        tweenService:Create(scanBtn, TweenInfo.new(0.15), {BackgroundColor3 = BTN_NORMAL}):Play()
+    end
+end)
+
+stopBtn.MouseEnter:Connect(function()
+    tweenService:Create(stopBtn, TweenInfo.new(0.15), {BackgroundColor3 = BTN_HOVER}):Play()
+end)
+
+stopBtn.MouseLeave:Connect(function()
+    tweenService:Create(stopBtn, TweenInfo.new(0.15), {BackgroundColor3 = BTN_NORMAL}):Play()
+end)
+
+local LogContainer = Instance.new("ScrollingFrame")
+LogContainer.Size = UDim2.new(1, -20, 1, -242)
+LogContainer.Position = UDim2.new(0, 10, 0, 232)
+LogContainer.BackgroundColor3 = COL_ROW
+LogContainer.BackgroundTransparency = 0.4
+LogContainer.BorderSizePixel = 0
+LogContainer.ScrollBarThickness = 4
+LogContainer.CanvasSize = UDim2.new(0, 0, 0, 0)
+LogContainer.AutomaticCanvasSize = Enum.AutomaticSize.Y
+LogContainer.Parent = main
+Instance.new("UICorner", LogContainer).CornerRadius = UDim.new(0, 6)
+animStroke(LogContainer, 1)
+
+local UIListLayout = Instance.new("UIListLayout")
+UIListLayout.Padding = UDim.new(0, 3)
+UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+UIListLayout.Parent = LogContainer
+
+local UIPadding = Instance.new("UIPadding")
+UIPadding.PaddingLeft = UDim.new(0, 6)
+UIPadding.PaddingTop = UDim.new(0, 4)
+UIPadding.Parent = LogContainer
+
+-- TOMBOL MINIMIZE
+local minimized = false
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 22, 0, 22)
+minBtn.Position = UDim2.new(1, -56, 0, 8)
+minBtn.BackgroundColor3 = MIN_NORMAL
+minBtn.Text = "-"
+minBtn.TextColor3 = Color3.new(1, 1, 1)
+minBtn.Font = Enum.Font.GothamBlack
+minBtn.TextSize = 13
+minBtn.BorderSizePixel = 0
+minBtn.AutoButtonColor = false
+minBtn.Parent = main
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 5)
+animStroke(minBtn, 1)
+
+local minScale = Instance.new("UIScale")
+minScale.Scale = 1
+minScale.Parent = minBtn
+
+minBtn.MouseEnter:Connect(function()
+    tweenService:Create(minBtn, TweenInfo.new(0.15), {BackgroundColor3 = MIN_HOVER}):Play()
+end)
+
+minBtn.MouseLeave:Connect(function()
+    tweenService:Create(minBtn, TweenInfo.new(0.15), {BackgroundColor3 = MIN_NORMAL}):Play()
+end)
+
+minBtn.MouseButton1Down:Connect(function()
+    tweenService:Create(minBtn, TweenInfo.new(0.05), {BackgroundColor3 = Color3.fromRGB(15, 25, 45)}):Play()
+    tweenService:Create(minScale, TweenInfo.new(0.07, Enum.EasingStyle.Linear), {Scale = 0.93}):Play()
+    task.delay(0.07, function()
+        tweenService:Create(minBtn, TweenInfo.new(0.18), {BackgroundColor3 = MIN_NORMAL}):Play()
+        tweenService:Create(minScale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+    end)
+end)
+
+minBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    
+    if minimized then
+        helperLabel1.Visible = false
+        speedLabel.Visible = false
+        speedBox.Visible = false
+        configFrame.Visible = false
+        singleItemFrame.Visible = false
+        helperLabel2.Visible = false
+        scanBtn.Visible = false
+        stopBtn.Visible = false
+        LogContainer.Visible = false
+    end
+    
+    local tween = tweenService:Create(main, TweenInfo.new(0.3, Enum.EasingStyle.Quint), {
+        Size = minimized and UDim2.new(0, 290, 0, MINI_H) or UDim2.new(0, 290, 0, FULL_H)
+    })
+    
+    tween.Completed:Connect(function()
+        if not minimized then
+            helperLabel1.Visible = true
+            speedLabel.Visible = true
+            speedBox.Visible = true
+            configFrame.Visible = true
+            singleItemFrame.Visible = true
+            helperLabel2.Visible = true
+            scanBtn.Visible = true
+            stopBtn.Visible = true
+            LogContainer.Visible = true
+        end
+    end)
+    
+    tween:Play()
+    minBtn.Text = minimized and "+" or "-"
+end)
+
+-- TOMBOL CLOSE
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 22, 0, 22)
+closeBtn.Position = UDim2.new(1, -30, 0, 8)
+closeBtn.BackgroundColor3 = CLOSE_NORMAL
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.Font = Enum.Font.GothamBlack
+closeBtn.TextSize = 11
+closeBtn.BorderSizePixel = 0
+closeBtn.AutoButtonColor = false
+closeBtn.Parent = main
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 5)
+animStroke(closeBtn, 1)
+
+closeBtn.MouseEnter:Connect(function()
+    tweenService:Create(closeBtn, TweenInfo.new(0.15), {BackgroundColor3 = CLOSE_HOVER}):Play()
+end)
+
+closeBtn.MouseLeave:Connect(function()
+    tweenService:Create(closeBtn, TweenInfo.new(0.15), {BackgroundColor3 = CLOSE_NORMAL}):Play()
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+    isLoopRunning = false
+    gui:Destroy()
+end)
+
+-- SISTEM LOG DIPERBARUI (TEKS BOLD & FORMAT LEBIH MENARIK)
+local function AddLog(text, color)
+    local LogFrame = Instance.new("TextLabel")
+    LogFrame.Size = UDim2.new(1, -6, 0, 15)
+    LogFrame.BackgroundTransparency = 1
+    LogFrame.Text = string.format("<b>[%s]</b> %s", os.date("%X"), text)
+    LogFrame.TextColor3 = color or Color3.fromRGB(255, 255, 255)
+    LogFrame.Font = Enum.Font.GothamBold
+    LogFrame.TextSize = 9
+    LogFrame.RichText = true
+    LogFrame.TextXAlignment = Enum.TextXAlignment.Left
+    LogFrame.Parent = LogContainer
+    
+    LogContainer.CanvasPosition = Vector2.new(0, LogContainer.AbsoluteCanvasSize.Y)
+end
+
+-- Aksi Pembelian ID Manual (Buy Button)
+singleBuyBtn.MouseButton1Click:Connect(function()
+    local inputId = tonumber(itemIdBox.Text)
+    if inputId then
+        local LP = Players.LocalPlayer
+        local success, err = pcall(function()
+            MarketplaceService:SignalPromptPurchaseFinished(LP, inputId, true)
+        end)
+
+        if success then
+            AddLog("<b>⚡ MANUAL:</b> FIRED ITEM ID <font color='#00FF96'>" .. inputId .. "</font>", Color3.fromRGB(0, 255, 150))
+        else
+            AddLog("<b>❌ MANUAL:</b> FAILED ITEM ID " .. inputId, Color3.fromRGB(255, 80, 80))
+        end
+    else
+        AddLog("<b>⚠️ SCRIPT:</b> INVALID ITEM ID!", Color3.fromRGB(255, 150, 0))
+    end
+end)
+
+local function PerformInventoryScan()
+    if isScanning then return end
+    isScanning = true
+    getgenv().UGCs = {}
+    
+    tweenService:Create(scanBtn, TweenInfo.new(0.15), {
+        BackgroundColor3 = Color3.fromRGB(20, 30, 50),
+        TextColor3 = Color3.fromRGB(100, 130, 170)
+    }):Play()
+    scanBtn.Text = "SCANNING PRESET..."
+
+    local LP = Players.LocalPlayer
+    local pageIndex = 1
+    AddLog("<b>🔍 SCRIPT:</b> CHECKING INVENTORY...", Color3.fromRGB(220, 235, 255))
+
+    local privacyUrl = string.format(
+        "https://inventory.roblox.com/v2/users/%s/inventory?assetTypes=Gear&limit=10",
+        LP.UserId
+    )
+    local pSuccess, pResponse = pcall(function()
+        return request({Url = privacyUrl, Method = "GET"})
+    end)
+    
+    if pSuccess and pResponse.Body then
+        if pResponse.StatusCode == 403 or (
+            string.find(pResponse.Body, "errors") and
+            string.find(pResponse.Body, "is private")
+        ) then
+            AddLog("<b>❌ SCRIPT:</b> INVENTORY IS PRIVATE!", Color3.fromRGB(255, 60, 60))
+            AddLog("<b>⚠️ SCRIPT:</b> MAKE YOUR INVENTORY PUBLIC", Color3.fromRGB(255, 130, 130))
+            scanBtn.Text = "START FAKE PURCHASE"
+            tweenService:Create(scanBtn, TweenInfo.new(0.15), {
+                BackgroundColor3 = BTN_NORMAL,
+                TextColor3 = Color3.fromRGB(240, 245, 255)
+            }):Play()
+            isScanning = false
+            return false
+        end
+    end
+
+    local scanTargets = {}
+    if selectedCategories.Accessories then
+        table.insert(scanTargets, {
+            Url = "https://inventory.roblox.com/v2/users/%s/inventory?assetTypes=HairAccessory,FaceAccessory,NeckAccessory,ShoulderAccessory,FrontAccessory,BackAccessory,WaistAccessory,Hat&limit=100&cursor=%s",
+            Key = "Accessories"
+        })
+    end
+    if selectedCategories.ClassicClothing then
+        table.insert(scanTargets, {
+            Url = "https://inventory.roblox.com/v2/users/%s/inventory?assetTypes=Shirt,Pants,TShirt&limit=100&cursor=%s",
+            Key = "ClassicClothing"
+        })
+    end
+    if selectedCategories.LayeredClothing then
+        table.insert(scanTargets, {
+            Url = "https://inventory.roblox.com/v2/users/%s/inventory?assetTypes=JacketAccessory,SweaterAccessory,PantsAccessory,ShirtAccessory&limit=100&cursor=%s",
+            Key = "LayeredClothing"
+        })
+    end
+    if selectedCategories.Gears then
+        table.insert(scanTargets, {
+            Url = "https://inventory.roblox.com/v2/users/%s/inventory?assetTypes=Gear&limit=100&cursor=%s",
+            Key = "Gears"
+        })
+    end
+    if selectedCategories.BundlesPackages then
+        table.insert(scanTargets, {
+            Url = "https://inventory.roblox.com/v1/users/%s/assets/sub-type/AvatarAnimation?limit=100&cursor=%s",
+            Key = "BundlesPackages"
+        })
+        table.insert(scanTargets, {
+            Url = "https://inventory.roblox.com/v1/users/%s/assets/sub-type/Outfit?limit=100&cursor=%s",
+            Key = "BundlesPackages"
+        })
+        table.insert(scanTargets, {
+            Url = "https://inventory.roblox.com/v1/users/%s/assets/sub-type/Package?limit=100&cursor=%s",
+            Key = "BundlesPackages"
+        })
+        table.insert(scanTargets, {
+            Url = "https://catalog.roblox.com/v1/users/%s/bundles?limit=100&cursor=%s",
+            Key = "BundlesPackages"
+        })
+    end
+
+    if #scanTargets == 0 then
+        AddLog("<b>⚠️ SCRIPT:</b> SELECT AT LEAST ONE CATEGORY!", Color3.fromRGB(255, 100, 100))
+        scanBtn.Text = "START FAKE PURCHASE"
+        tweenService:Create(scanBtn, TweenInfo.new(0.15), {
+            BackgroundColor3 = BTN_NORMAL,
+            TextColor3 = Color3.fromRGB(240, 245, 255)
+        }):Play()
+        isScanning = false
+        return false
+    end
+
+    for _, target in ipairs(scanTargets) do
+        local cursor = ""
+        repeat
+            local targetUrl = string.format(target.Url, LP.UserId, cursor)
+            local success, response = pcall(function()
+                return request({Url = targetUrl, Method = "GET"})
+            end)
+
+            if success and response.Body then
+                local data = HttpService:JSONDecode(response.Body)
+                if data.data then
+                    local itemsToAnalyze = {}
+                    for _, v in pairs(data.data) do
+                        local id = v.assetId or v.id
+                        if id then
+                            table.insert(itemsToAnalyze, {Id = id, Raw = v})
+                        end
+                    end
+
+                    for _, item in ipairs(itemsToAnalyze) do
+                        local keepItem = true
+                        if skipFreeItems then
+                            local infoSuccess, info = pcall(function()
+                                return MarketplaceService:GetProductInfo(
+                                    item.Id,
+                                    target.Key == "BundlesPackages" and Enum.InfoType.Bundle or Enum.InfoType.Asset
+                                )
+                            end)
+                            
+                            if infoSuccess and info then
+                                local isFree = (
+                                    info.PriceInRobux == 0 or
+                                    info.IsForSale == false or
+                                    info.CanBePurchased == false
+                                )
+                                if isFree then
+                                    keepItem = false
+                                end
+                            else
+                                keepItem = false
+                            end
+                        end
+
+                        if keepItem then
+                            table.insert(getgenv().UGCs, {Id = item.Id, Type = target.Key})
+                        end
+                    end
+
+                    AddLog("<b>📦 SCANNING:</b> PAGE " .. pageIndex .. " CLEAR", Color3.fromRGB(0, 200, 255))
+                    pageIndex = pageIndex + 1
+                end
+                cursor = data.nextPageCursor or ""
+            else
+                task.wait(0.5)
+            end
+            task.wait(0.1)
+        until cursor == ""
+    end
+
+    AddLog("<b>✅ SCRIPT:</b> TOTAL ITEMS SCANNED: " .. #getgenv().UGCs, Color3.fromRGB(0, 255, 150))
+    scanBtn.Text = "START FAKE PURCHASE"
+    tweenService:Create(scanBtn, TweenInfo.new(0.15), {
+        BackgroundColor3 = BTN_NORMAL,
+        TextColor3 = Color3.fromRGB(240, 245, 255)
+    }):Play()
+    isScanning = false
+    isLoopRunning = true
+    return true
+end
+
+scanBtn.MouseButton1Down:Connect(function()
+    if isScanning then return end
+    tweenService:Create(scanScale, TweenInfo.new(0.05, Enum.EasingStyle.Linear), {Scale = 0.95}):Play()
+    task.delay(0.05, function()
+        tweenService:Create(scanScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+    end)
+end)
+
+scanBtn.MouseButton1Click:Connect(function()
+    if isScanning then return end
+    task.spawn(PerformInventoryScan)
+end)
+
+stopBtn.MouseButton1Down:Connect(function()
+    tweenService:Create(stopScale, TweenInfo.new(0.05, Enum.EasingStyle.Linear), {Scale = 0.95}):Play()
+    task.delay(0.05, function()
+        tweenService:Create(stopScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+    end)
+end)
+
+stopBtn.MouseButton1Click:Connect(function()
+    if isLoopRunning then
+        isLoopRunning = false
+        AddLog("<b>🛑 SCRIPT:</b> AUTO PURCHASE STOPPED!", Color3.fromRGB(255, 80, 80))
+    end
+end)
+
+task.spawn(function()
+    local LP = Players.LocalPlayer
+    AddLog("<b>✨ SCRIPT:</b> FAKE PURCHASER READY!", Color3.fromRGB(255, 255, 0))
+    AddLog("<b>ℹ️ INFO:</b> SELECT CATEGORIES TO FIRE", Color3.fromRGB(180, 210, 240))
+
+    while true do
+        if isLoopRunning then
+            local queueSize = #getgenv().UGCs
+            if queueSize > 0 then
+                for i = 1, queueSize do
+                    if not isLoopRunning then break end
+                    
+                    local itemData = getgenv().UGCs[i]
+                    if not itemData then continue end
+                    
+                    if not selectedCategories[itemData.Type] then
+                        continue
+                    end
+                    
+                    local success, err = pcall(function()
+                        MarketplaceService:SignalPromptPurchaseFinished(LP, itemData.Id, true)
+                    end)
+
+                    if success then
+                        AddLog("<b>🔥 PROSES:</b> ITEM ID FIRED <font color='#00FF96'>" .. itemData.Id .. "</font>", Color3.fromRGB(120, 255, 180))
+                    else
+                        AddLog("<b>❌ PROSES:</b> ITEM ID BLOCKED " .. itemData.Id, Color3.fromRGB(255, 100, 100))
+                    end
+                    
+                    if fireSpeed > 0 then
+                        task.wait(fireSpeed)
+                    else
+                        runService.Heartbeat:Wait()
+                    end
+                end
+                if isLoopRunning then
+                    AddLog("<b>🎉 SCRIPT:</b> ALL ITEMS PROCESSED!", Color3.fromRGB(180, 210, 240))
+                    isLoopRunning = false
+                end
+            else
+                task.wait(1)
+            end
+        else
+            task.wait(0.5)
+        end
+    end
+end)
+
+do
+    local dragging, dragStart, startPos = false, nil, nil
+    main.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            local abs = main.AbsolutePosition
+            main.Position = UDim2.new(0, abs.X, 0, abs.Y)
+            dragging = true
+            dragStart = i.Position
+            startPos = main.Position
+        end
+    end)
+    
+    userInputService.InputChanged:Connect(function(i)
+        if not dragging then return end
+        if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+            local d = i.Position - dragStart
+            local vp = workspace.CurrentCamera.ViewportSize
+            local gs = main.AbsoluteSize
+            main.Position = UDim2.new(
+                0,
+                math.clamp(startPos.X.Offset + d.X, 0, vp.X - gs.X),
+                0,
+                math.clamp(startPos.Y.Offset + d.Y, 0, vp.Y - gs.Y)
+            )
+        end
+    end)
+    
+    userInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+end
+
+runService.RenderStepped:Connect(function()
+    local off = Vector2.new(math.sin(tick() * 2.8), 0)
+    for _, g in ipairs(allGrads) do
+        g.Offset = off
+    end
+end)
